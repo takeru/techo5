@@ -464,6 +464,8 @@ type Device struct {
 	Height int `json:"height"`
 	// Language is the screen's, as a BCP 47 tag ("en", "de").
 	Language string `json:"language"`
+	// VideoSlot is whether an add-on's video can be shown in its page (BlockVideo).
+	VideoSlot bool `json:"video_slot,omitempty"`
 	// Version is the TECHO5 release it runs.
 	Version string `json:"version,omitempty"`
 	// From stage 4 ("device1"): the IANA time zone the device keeps its clock in, its screen's 24-hour

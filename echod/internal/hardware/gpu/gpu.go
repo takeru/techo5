@@ -524,6 +524,21 @@ func (d *Display) Release(reason error) {
 	}
 }
 
+// Renew takes the panel again at once with a new helper in place of the running one, for reason: a
+// helper whose GPU job hung (Hung) answers, and a new one draws where it would go on failing. None of
+// RetryAfter's wait, so the caller bounds how often.
+func (d *Display) Renew(reason error) error {
+	d.Release(reason)
+	mu.Lock()
+	failed = time.Time{}
+	mu.Unlock()
+	return d.Open()
+}
+
+// Hung is whether err is a page flip refused because the last one is still waiting: the GPU did not finish
+// that frame's drawing (a job that faulted takes the kernel half a second to give up on).
+func Hung(err error) bool { return errors.Is(err, syscall.EBUSY) }
+
 // Close releases the panel and frees the display's buffers, the canvas too: nothing may draw on it after.
 func (d *Display) Close() {
 	d.Release(OnPurpose("gpu: display closed"))

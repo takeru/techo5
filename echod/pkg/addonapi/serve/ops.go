@@ -391,8 +391,15 @@ func (s *Server) handle(c *conn, req addonapi.Request) (any, error) {
 		case s.Device.Quiet() && !s.consumeTapForMedia(c.a):
 			return nil, addonapi.Errorf(addonapi.CodeBusy, "it is quiet hours on this device")
 		}
+		sc, up := s.Scene(g.ID, addonapi.OnPage)
+		inPage := m.Kind == addonapi.MediaVideo && up && sc.Root.VideoSlot() != nil
 		s.mu.Lock()
-		ok := c.a.plays.take(s.Now())
+		var ok bool
+		if inPage {
+			ok = c.a.slotPlays.take(s.Now())
+		} else {
+			ok = c.a.plays.take(s.Now())
+		}
 		s.mu.Unlock()
 		if !ok {
 			s.strike(c.a)

@@ -50,7 +50,8 @@ type Request struct {
 	Title string
 
 	Origin Origin
-	// From is the address that asked, for a DLNA controller: what the screen names and remembers.
+	// From is the address that asked, for a DLNA controller: what the screen names and remembers. For an
+	// add-on, its id.
 	From string
 
 	// Start is where in the video to begin: zero for its start, else where a seek moved it to (Seek).
@@ -138,6 +139,9 @@ type State struct {
 	// the one the add-on restarts it with (StopForSeek): it keeps the video's place (its id, name,
 	// length, and where it is going), Loading, its controls going to the add-on as before.
 	Waiting bool
+
+	// Hardware is the picture coming from the hardware decoder, once Frames.
+	Hardware bool
 
 	// Aspect is how the picture takes the screen (Refit): AspectFit for every video as it starts.
 	Aspect Aspect

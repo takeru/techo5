@@ -406,3 +406,50 @@ func TestSetTintConcurrentWithVideoResume(t *testing.T) {
 	close(stop)
 	wg.Wait()
 }
+
+// A GPU job that hung: a new helper is given the same frame at once and the video stays on the GPU. A
+// second one hanging too soon after goes to the cores, as any failure does.
+func TestGPUHungJobIsRenewed(t *testing.T) {
+	frame := make([]byte, 4*4*3/2)
+	mm := gpu.MM21{BufW: 4, BufH: 4, Crop: image.Rect(0, 0, 4, 4), Dst: image.Rect(0, 0, 4, 4), Linear: true}
+	t.Run("video", func(t *testing.T) {
+		d, log := gpuDevice(t, gputest.Config{Panel: "4x8", Hang: 1})
+		gpu.RetryAfter = time.Hour // the wait after a failure is not what brings the new helper
+		if err := d.PresentMM21(frame, mm, image.Rectangle{}); err != nil {
+			t.Fatal(err)
+		}
+		if d.gpu == nil || !DrawnByGPU() || !d.UsingGPU() {
+			t.Fatal("left the GPU for one hung job")
+		}
+		hung, shown := log.Ops("hung"), log.Ops("nv12")
+		if len(hung) != 1 || len(shown) != 1 || helperPid(t, hung[0]) == helperPid(t, shown[0]) {
+			t.Fatalf("hung %q, shown %q: want the frame shown by a new helper", hung, shown)
+		}
+		if !gputest.Gone(helperPid(t, hung[0])) {
+			t.Error("the hung helper is still there")
+		}
+	})
+	t.Run("page", func(t *testing.T) {
+		d, log := gpuDevice(t, gputest.Config{Panel: "4x8", Hang: 1})
+		d.Canvas().Pix[0] = 0x42
+		if err := d.Present(); err != nil || d.gpu == nil {
+			t.Fatalf("err %v, on the GPU %v", err, d.gpu != nil)
+		}
+		if p := log.Ops("present"); len(p) != 1 || !strings.Contains(p[0], "first=66,") {
+			t.Fatalf("presents %q", p)
+		}
+	})
+	t.Run("twice", func(t *testing.T) {
+		d, log := gpuDevice(t, gputest.Config{Panel: "4x8", Hang: 2})
+		if err := d.PresentMM21(frame, mm, image.Rectangle{}); !gpu.Hung(err) {
+			t.Fatalf("err %v", err)
+		}
+		if d.gpu != nil || len(log.Ops("hello")) != 2 {
+			t.Fatalf("on the GPU %v after %d helpers", d.gpu != nil, len(log.Ops("hello")))
+		}
+		d.gpuPath.renewed = time.Now().Add(-gpuRenewGap)
+		if !d.renewGPU(errTest) {
+			t.Fatal("not renewed once the gap is over")
+		}
+	})
+}

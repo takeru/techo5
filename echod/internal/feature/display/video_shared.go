@@ -233,6 +233,30 @@ type videoPainter struct {
 	keep bool
 	// id is the video (video.State.ID) the frame loop paints now, and lastID the one last came from.
 	id, lastID uint64
+	// window is where the picture goes on the canvas when it is in an add-on's page (video_slot.go); empty
+	// for the whole screen. poked is whether something woke the frame loop out of paint.
+	window image.Rectangle
+	poked  bool
+	// same is the canvas not having changed: paint does not put the frame on the panel up again first.
+	same bool
+}
+
+// slotRedrawWait is how long a page drawn again under a playing video waits to go up with the video's next
+// frame, rather than with the one on the panel and a refresh of its own.
+const slotRedrawWait = 45 * time.Millisecond
+
+// slotPage is an add-on's page with a video in it, for the frame loop to draw it while the video goes on
+// (videoSlotFrame): spare is where, and on and was what the frame being drawn and the one before it had
+// on the canvas.
+type slotPage struct {
+	spare   *image.RGBA
+	on, was slotShown
+}
+
+// slotShown is the video a page on the canvas has its slot for, and where; zero with no such page.
+type slotShown struct {
+	id uint64
+	at image.Rectangle
 }
 
 // forStream readies the painter for video id. While the panel is kept for it (keep: an add-on's
@@ -266,7 +290,7 @@ func (p *videoPainter) present(dev *screen.Device, fr *video.Frame, over image.R
 	if fr.NV12 == nil {
 		return dev.PresentFrame(fr.Pix, over)
 	}
-	err := dev.PresentMM21(fr.Pix, *fr.NV12, over)
+	err := dev.PresentMM21(fr.Pix, p.placed(fr), over)
 	if err != nil {
 		video.Get().HWPresentFailed(fr)
 	}
@@ -285,8 +309,10 @@ func (p *videoPainter) drop() {
 // frame loop, or there is no picture any more. redraw is the controls having changed: the frame on
 // the panel is put up again with the new ones over it.
 func (p *videoPainter) paint(ctx context.Context, dev *screen.Device, poke <-chan struct{}, wait time.Duration, over image.Rectangle) {
-	deadline := time.Now().Add(wait)
-	redraw := true
+	p.poked = false
+	began := time.Now()
+	deadline := began.Add(wait)
+	redraw := !p.same
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {
@@ -312,6 +338,9 @@ func (p *videoPainter) paint(ctx context.Context, dev *screen.Device, poke <-cha
 		case redraw && !p.dark && p.keep && (p.last == nil || p.lastID != p.id):
 			// An add-on's stream before its first frame is due: what is on the panel stays.
 			redraw = false
+		case redraw && !p.dark && !p.window.Empty() && p.last != nil && time.Since(began) < slotRedrawWait:
+			// The page goes up with the next frame, if that is soon.
+			due = min(due, slotRedrawWait-time.Since(began))
 		case redraw && !p.dark:
 			// The frame on the panel again, with the controls as they are now; black under them when
 			// there is none to hand (the page has just been uncovered), never the page that was over it.
@@ -338,6 +367,7 @@ func (p *videoPainter) paint(ctx context.Context, dev *screen.Device, poke <-cha
 		case <-ctx.Done():
 			return
 		case <-poke:
+			p.poked = true
 			return
 		case <-timer.C:
 		}
@@ -353,7 +383,10 @@ func (p *videoPainter) shot(dev *screen.Device, canvas *image.RGBA) *image.RGBA 
 		for i := 0; i+3 < len(img.Pix); i += 4 {
 			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = 0, 0, 0, 255
 		}
-		video.PaintNV12(img, fr)
+		at := *fr
+		m := p.placed(fr)
+		at.NV12 = &m
+		video.PaintNV12(img, &at)
 	} else if fr != nil && dev != nil {
 		pw, ph := dev.FrameSize()
 		bgra := dev.PixFmt() == "bgra"

@@ -35,6 +35,11 @@ type paint struct {
 	dst  *image.RGBA
 	w, h int
 
+	// videoThrough is this frame leaving an add-on page's video slot clear for the picture under the canvas
+	// (video_slot.go), and videoAt where the slot was drawn, empty when it was not.
+	videoThrough bool
+	videoAt      image.Rectangle
+
 	// zones are where taps mean something in the frame last drawn, read by the touch goroutine under
 	// zmu; pending is the frame being drawn. cardMax and pickMax are how far the card and an open
 	// list could scroll in it.
@@ -1297,7 +1302,11 @@ func (r *paint) blendAt(x, y int, c color.RGBA, a float64) {
 	p[0] = uint8(float64(p[0])*(1-a) + float64(c.R)*a + 0.5)
 	p[1] = uint8(float64(p[1])*(1-a) + float64(c.G)*a + 0.5)
 	p[2] = uint8(float64(p[2])*(1-a) + float64(c.B)*a + 0.5)
-	p[3] = 255
+	if r.videoThrough {
+		p[3] = uint8(float64(p[3])*(1-a) + 255*a + 0.5) // over a video slot the picture shows through
+	} else {
+		p[3] = 255
+	}
 }
 
 // rrDist is the signed distance from (px, py) to the rounded rectangle x0..x1, y0..y1 of radius

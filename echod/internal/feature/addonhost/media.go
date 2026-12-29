@@ -141,6 +141,7 @@ func (d *device) start(id string, p addonapi.MediaPlay) (string, error) {
 			URL:    p.URL,
 			Title:  p.Title,
 			Origin: video.FromAddon,
+			From:   id,
 			Start:  time.Duration(p.StartMs) * time.Millisecond,
 		})
 		if err != nil {

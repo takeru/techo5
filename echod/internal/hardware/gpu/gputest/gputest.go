@@ -29,6 +29,7 @@ const (
 	envRefuse = "TECHO5_FAKE_GPU_REFUSE"
 	envNoDev  = "TECHO5_FAKE_GPU_REFUSE_DEVELOP"
 	envLate   = "TECHO5_FAKE_GPU_LATE"
+	envHang   = "TECHO5_FAKE_GPU_HANG" // a file: how many helpers from now have their GPU hung
 )
 
 // Main runs the fake helper when the test binary was started as one, and does not return then. Call
@@ -61,6 +62,9 @@ type Config struct {
 	// Late, when not 0, has a frame presented ahead fail with that errno after its present was
 	// answered: the screen's next sync or present is answered with it, as the helper does.
 	Late syscall.Errno
+	// Hang, when above 0, has the first Hang helpers refuse every frame with EBUSY, as one whose GPU job
+	// hung does; the helpers after them draw.
+	Hang int
 }
 
 // Log is what the helpers wrote.
@@ -77,6 +81,12 @@ func Use(t testing.TB, cfg Config) *Log {
 			t.Fatal(err)
 		}
 	}
+	if cfg.Hang > 0 {
+		if err := os.WriteFile(dir+"/hang", []byte(strconv.Itoa(cfg.Hang)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv(envHang, dir+"/hang")
 	t.Setenv(envServe, "1")
 	t.Setenv(envLog, l.path)
 	t.Setenv(envPanel, cfg.Panel)
@@ -161,6 +171,12 @@ func serve() {
 		dieAt, _ = strconv.Atoi(strings.TrimSpace(string(b)))
 		os.Remove(os.Getenv(envDie))
 	}
+	hang := 0
+	if b, err := os.ReadFile(os.Getenv(envHang)); err == nil {
+		if hang, _ = strconv.Atoi(strings.TrimSpace(string(b))); hang > 0 {
+			_ = os.WriteFile(os.Getenv(envHang), []byte(strconv.Itoa(hang-1)), 0o644)
+		}
+	}
 	var canvas []byte
 	presents := 0
 	dmaW, dmaH := 0, 0 // the size of the dmabuf YUYV target last made
@@ -188,8 +204,12 @@ func serve() {
 			rep.status, deferred, op = -int32(deferred), 0, 0
 			say("late")
 		}
+		if hang > 0 && (op == 3 || op == 4 || op == 16 || op == 18) {
+			rep.status, op = -int32(syscall.EBUSY), 0
+			say("hung")
+		}
 		switch op {
-		case 0: // answered with the last frame's failure
+		case 0: // answered already
 		case 1: // hello
 			copy(rep.text[:], "Fake GPU")
 			say("hello")

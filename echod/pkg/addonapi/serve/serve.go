@@ -270,6 +270,7 @@ type addon struct {
 	shown                     map[string]string        // each entity's last state, as JSON, so one set again is not sent on
 	timerOp                   bucket                   // timer.start and timer.cancel together
 	plays                     bucket                   // media.play
+	slotPlays                 bucket                   // media.play while its page has a video slot
 	radioPlays                bucket                   // radio.play
 	cameraOpens, cameraStills bucket                   // camera.open and camera.still
 	ble                       bleState                 // its Bluetooth LE devices (ble.go)
@@ -501,6 +502,7 @@ func (s *Server) newAddon(g Grant) *addon {
 		states:       bucket{rate: addonapi.StatesPerSecond, burst: addonapi.StatesPerSecond},
 		timerOp:      bucket{rate: 1 / addonapi.TimerOpEvery.Seconds(), burst: addonapi.TimerOpBurst},
 		plays:        bucket{rate: 1 / addonapi.MediaPlayEvery.Seconds(), burst: addonapi.MediaPlayBurst},
+		slotPlays:    bucket{rate: 1 / addonapi.MediaSlotPlayEvery.Seconds(), burst: addonapi.MediaSlotPlayBurst},
 		radioPlays:   bucket{rate: 1 / addonapi.RadioPlayEvery.Seconds(), burst: addonapi.RadioPlayBurst},
 		cameraOpens:  bucket{rate: 1 / addonapi.CameraOpenEvery.Seconds(), burst: addonapi.CameraOpenBurst},
 		cameraStills: bucket{rate: 1 / addonapi.CameraStillEvery.Seconds(), burst: 1},

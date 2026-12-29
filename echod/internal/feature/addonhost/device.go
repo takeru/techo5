@@ -45,7 +45,7 @@ func (d *device) Info() addonapi.Device {
 	screenMu.Unlock()
 	l := deviceLocale()
 	return addonapi.Device{Family: addons.Family(), Board: layout.Board, Name: config.Get().Device.Name, Width: w, Height: h, Language: language(),
-		Version: layout.Version, TimeZone: l.TimeZone, Clock24: l.Clock24, Units: l.Units, TextSize: l.TextSize}
+		VideoSlot: addons.Family() == "show" && videoStreamAvailable(), Version: layout.Version, TimeZone: l.TimeZone, Clock24: l.Clock24, Units: l.Units, TextSize: l.TextSize}
 }
 
 func (d *device) Settings(id string) map[string]any {

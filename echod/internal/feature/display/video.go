@@ -68,11 +68,14 @@ func (d *Display) videoScene(s *scene, now time.Time) {
 	panelStream := up && st.Stream && panelSuspended
 	// An alarm going off and an announcement being recorded are over a video (the scene's own field for
 	// the recording is filled after this).
+	if up && !panelOwned {
+		s.videoIn = d.videoSlotOwner(s, st)
+	}
 	covered := !panelStream && (videoCovered(*s) || d.alarmUrgent() || announce.Get().Recording())
 	if panelOwned {
 		s.showVideo = panelStream
 	} else {
-		s.showVideo = (up || failedRecently) && !covered
+		s.showVideo = (up || failedRecently) && !covered && s.videoIn == ""
 	}
 	video.Get().Covered(up && covered)
 	// How a place chosen on the bar would be sent, worked out before d.mu: it asks the player and the
@@ -80,7 +83,7 @@ func (d *Display) videoScene(s *scene, now time.Time) {
 	route := videoSeekRoute(st)
 	fit := up && !panelStream && videoFittableNow(st)
 	d.mu.Lock()
-	if up && !st.Stream {
+	if up && !st.Stream && s.videoIn == "" {
 		// Add-on video.stream reports its own errors over the add-on API; never latch d.videoTried
 		// so TECHO5 does not flash "This video can't be played" after fallback or panel exit.
 		d.videoTried = st.ID

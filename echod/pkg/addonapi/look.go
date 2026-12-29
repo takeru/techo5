@@ -88,6 +88,7 @@ var CanvasBlocks = []string{
 	BlockDots,
 	BlockStepper,
 	BlockList,
+	BlockVideo,
 }
 
 // Slot is one placed block on a canvas (look1): its unique id (for scene.patch and error reports),
@@ -233,11 +234,13 @@ func (c *sceneCheck) slot(s *Slot, depth int) error {
 		}
 	}
 	if s.Press {
-		if s.Block.Type != BlockImage {
-			return badScene("slot %q sets press, which only an image slot may set", s.ID)
+		if s.Block.Type != BlockImage && s.Block.Type != BlockVideo {
+			return badScene("slot %q sets press, which only an image or a video slot may set", s.ID)
 		}
-		if c.pressed++; c.pressed > MaxPressedImages {
-			return badScene("a scene may have at most %d image slots that take a tap", MaxPressedImages)
+		if s.Block.Type == BlockImage {
+			if c.pressed++; c.pressed > MaxPressedImages {
+				return badScene("a scene may have at most %d image slots that take a tap", MaxPressedImages)
+			}
 		}
 	}
 	// A slot and its direct block may share the same id (for example, slot id "play" holding
@@ -362,7 +365,7 @@ func boxesOverlap(a, b [4]float64) bool {
 
 // ValidCanvas validates a canvas root block whole against the target screen and surface in opts:
 // every structural scene rule (ValidScene), plus Spot circle containment when opts.Round is true
-// and non-overlap with the device's own pill, close button (for screen.full), and face small time
+// and non-overlap (a video slot aside: the device draws its own over the picture) with the device's own pill, close button (for screen.full), and face small time
 // (when opts.ShowTime is true). Returns an *Error (too_large or bad_request) on refusal.
 func ValidCanvas(root Block, opts LookOptions, timer func(string) bool) error {
 	if root.Type != BlockCanvas {
@@ -379,7 +382,7 @@ func ValidCanvas(root Block, opts LookOptions, timer func(string) bool) error {
 			return badScene("slot %q extends outside the Spot's circle", s.ID)
 		}
 		for _, z := range zones {
-			if boxesOverlap(s.Box, z.box) {
+			if s.Block.Type != BlockVideo && boxesOverlap(s.Box, z.box) {
 				return badScene("slot %q overlaps %s", s.ID, z.name)
 			}
 		}
@@ -512,7 +515,7 @@ func ValidLook(look []byte, files map[string][]byte, opts LookOptions) error {
 			errs = append(errs, badScene("slot %q extends outside the Spot's circle", name))
 		}
 		for _, z := range zones {
-			if boxesOverlap(s.Box, z.box) {
+			if s.Block.Type != BlockVideo && boxesOverlap(s.Box, z.box) {
 				errs = append(errs, badScene("slot %q overlaps %s", name, z.name))
 			}
 		}
