@@ -625,6 +625,7 @@ type Display struct {
 	videoPainting   bool
 	videoOver       image.Rectangle
 	vp              videoPainter
+	slot            slotPage
 	vask            askLatch
 	cask            askLatch // the cast question drawn (castScene), so a tap answers that one once it has settled
 	pask            askLatch // the setup page's asking, drawn (pageAsk)
@@ -2515,6 +2516,9 @@ func (d *Display) nowPlayingUp() bool {
 // reason the page exists at all, so it is asked first: its audio never passes through this player's own
 // stream, which is what Playing() reports on.
 func (d *Display) nowPlaying() bool {
+	if d.videoInFace() {
+		return false // its sound is this player's own stream, but the picture is in the add-on's home face
+	}
 	if media.Get().ExternalShowing() || home.Following() {
 		return true
 	}
@@ -3312,6 +3316,7 @@ func (d *Display) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
+			d.poked = d.vp.poked
 			continue
 		}
 		select {
@@ -3456,7 +3461,8 @@ func (d *Display) frame() (next time.Duration) {
 	defer d.addonSettle()
 	d.picturesDrawn = false
 	defer d.picturesDone()
-	d.videoPainting, d.vp.dark, d.vp.keep = false, false, false
+	d.videoPainting, d.vp.dark, d.vp.keep, d.vp.window = false, false, false, image.Rectangle{}
+	d.slot.was, d.slot.on = d.slot.on, slotShown{}
 	if d.handBack.Swap(false) {
 		d.vp.drop() // the panel went back to the add-on: what it showed is not the video's any more
 	}
@@ -4000,7 +4006,7 @@ func (d *Display) frame() (next time.Duration) {
 	d.mu.Lock()
 	// Whether the screensaver is up is only known further down; clockUp is finished there.
 	d.clockUp = boring && s.sunrise == 0 && !s.redClock
-	if !boring {
+	if !boring || s.videoIn != "" {
 		d.slideshowIdleSince = time.Time{}
 	} else if d.slideshowIdleSince.IsZero() || (s.cue != "" && now.Sub(d.slideshowIdleSince) < wait) {
 		// A turn under a cue is somebody at the screen, as any turn is: the screensaver's wait starts
@@ -4089,7 +4095,7 @@ func (d *Display) frame() (next time.Duration) {
 	d.callShown = s.callButton
 	d.mu.Unlock()
 
-	cycleEligible := styleCycleEligible(&s, boring, d.answerUp(now))
+	cycleEligible := s.videoIn == "" && styleCycleEligible(&s, boring, d.answerUp(now))
 	if d.styleCycleStep(now, cycleEligible) {
 		d.wake()
 	} else if wait, ok := d.styleCycleWait(cycleEligible); ok {
@@ -4144,6 +4150,14 @@ func (d *Display) frame() (next time.Duration) {
 		d.dropVideoFrame()
 	}
 	d.pressScene(&s, now)
+	if s.videoIn != "" {
+		if wait, ok := d.videoSlotFrame(s, now); ok {
+			return wait
+		}
+		// The page with the slot is not what shows: the frames are still taken as they fall due, so the
+		// sound goes on, and nothing of them is shown.
+		defer d.videoSlotUnseen()
+	}
 	// PANEL PORTRAIT SEAM: a Panel stood on end draws this frame on its band or, for a tall dashboard
 	// (streamed or Tessera), on the whole of it; when that changes the frame is made again for the new
 	// size. Never true elsewhere.

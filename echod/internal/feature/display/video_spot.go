@@ -187,3 +187,6 @@ func (d *Display) videoGestureSpot(g touch.Gesture) {
 		}
 	}
 }
+
+// videoInFace is never so: the Spot shows no video in an add-on's page.
+func (d *Display) videoInFace() bool { return false }

@@ -388,8 +388,6 @@ func (f *Feature) sessionEnded(s *session, err error, itself bool) {
 	}
 	shown, dropped, _ := s.numbers()
 	switch {
-	case err != nil && s.req.Origin == FromAddon:
-		slog.Debug("video: could not be played", "id", s.id, "err", err)
 	case err != nil:
 		// The decoder's words can carry the address, query and all.
 		msg := err.Error()
@@ -894,7 +892,7 @@ func (f *Feature) State() State {
 		shown, dropped, started := s.numbers()
 		st.Shown, st.Dropped, st.Frames = shown, dropped, started
 		s.mu.Lock()
-		st.Dur, st.Aspect = s.info.Duration, s.aspect
+		st.Dur, st.Aspect, st.Hardware = s.info.Duration, s.aspect, s.hw
 		s.mu.Unlock()
 		st.Phase = Loading
 		// Where it is, and while it is still loading (after a seek) where it is going to start.

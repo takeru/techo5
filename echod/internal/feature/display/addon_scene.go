@@ -760,7 +760,7 @@ func (l *sceneLayouter) place(b *addonapi.Block, r image.Rectangle) {
 			box.label = image.Rect(r.Max.X-tw, r.Min.Y, r.Max.X, r.Max.Y)
 		}
 		l.add(box)
-	case addonapi.BlockDivider, addonapi.BlockSpacer:
+	case addonapi.BlockDivider, addonapi.BlockSpacer, addonapi.BlockVideo:
 		l.add(sceneBox{b: b, r: r})
 	case addonapi.BlockImage:
 		pic, src, ok := l.picOf(b)
@@ -1370,6 +1370,8 @@ func (p *paint) drawBox(box *sceneBox, r, room image.Rectangle, fk fontKey, m sc
 			rad, ink = m.dotR[1], pal.accent
 		}
 		p.aaDisc(float64(r.Min.X)+float64(r.Dx())/2, float64(r.Min.Y)+float64(r.Dy())/2, float64(rad), ink)
+	case addonapi.BlockVideo:
+		p.drawVideoSlot(r)
 	case addonapi.BlockButton, addonapi.BlockChip:
 		rad := float64(r.Dy()) / 2
 		ink := pal.text

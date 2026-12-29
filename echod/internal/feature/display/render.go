@@ -392,6 +392,8 @@ type scene struct {
 	video     video.State
 	showVideo bool
 	videoLive bool
+	// videoIn is the add-on whose page the video is shown in (video_slot.go), "" for a page of its own.
+	videoIn string
 	// videoHeld is an add-on's stream restarting (a seek from the controls) whose first frame has not
 	// come yet, over the picture the stream before it left: the frame loop leaves the panel as it is.
 	videoHeld     bool

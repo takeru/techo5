@@ -510,7 +510,7 @@ func (d *Display) addonFaceShowing() bool {
 // addonFaceGesture handles touch gestures landing on an add-on home face: taps go to the add-on's
 // blocks as touch/change, and beside them do what Tap on the clock says; vertical swipes scroll its
 // lists; sideways swipes step Clock style when "Swipe between clock styles" is on, or go to the add-on
-// as swipe when it is off. Edge swipes that open the Show's drawer, dashboard or settings sheet are handled
+// as swipe when it is off or a video plays in the face. Edge swipes that open the Show's drawer, dashboard or settings sheet are handled
 // before this is called.
 func (d *Display) addonFaceGesture(g touch.Gesture) bool {
 	r := d.r
@@ -565,7 +565,7 @@ func (d *Display) addonFaceGesture(g touch.Gesture) bool {
 		}
 		return true
 	case touch.SwipeLeft, touch.SwipeRight:
-		if styleSwipeOn() {
+		if styleSwipeOn() && !d.videoInFace() { // a video playing in the face is not swiped away with it
 			if g.Kind == touch.SwipeLeft {
 				d.stepClockStyle(+1)
 			} else {

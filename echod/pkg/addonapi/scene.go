@@ -57,12 +57,13 @@ const (
 	BlockStepper  = "stepper"
 	BlockToggle   = "toggle"
 	BlockDots     = "dots"
+	BlockVideo    = "video" // a canvas slot the add-on's own playing video shows in (videoslot.go)
 	BlockCanvas   = "canvas"
 )
 
 // BlockTypes is every block a scene may hold.
 var BlockTypes = []string{BlockColumn, BlockRow, BlockList, BlockCard, BlockText, BlockImage, BlockButton,
-	BlockChip, BlockProgress, BlockDivider, BlockSpacer, BlockStepper, BlockToggle, BlockDots, BlockCanvas}
+	BlockChip, BlockProgress, BlockDivider, BlockSpacer, BlockStepper, BlockToggle, BlockDots, BlockCanvas, BlockVideo}
 
 // CardBlocks are the blocks a card over the clock may hold: words, a chip, a progress and one image,
 // arranged in rows and columns. Nothing in it scrolls or is a button: the card is a glance at the clock,
@@ -335,6 +336,7 @@ var blockFields = map[string][]string{
 	BlockStepper:  {"label", "value", "min", "max", "step", "unit", "size"},
 	BlockToggle:   {"label", "on"},
 	BlockDots:     {"count", "value"},
+	BlockVideo:    {},
 	BlockCanvas:   {"image", "font", "slots"},
 }
 
@@ -388,6 +390,7 @@ type sceneCheck struct {
 	blocks  int
 	images  int
 	pressed int // canvas image slots that take a tap (look2)
+	videos  int // canvas video slots (videoslot.go)
 }
 
 func tooLarge(format string, a ...any) *Error { return Errorf(CodeTooLarge, format, a...) }
@@ -610,6 +613,13 @@ func (c *sceneCheck) block(b *Block, depth int, parent string) error {
 		}
 	case BlockCanvas:
 		return c.canvas(b, depth)
+	case BlockVideo:
+		if parent != BlockCanvas {
+			return badScene("%s goes in a canvas slot only", what)
+		}
+		if c.videos++; c.videos > 1 {
+			return badScene("a scene holds one video at most")
+		}
 	}
 	return nil
 }
@@ -1259,7 +1269,7 @@ func (b *Block) TapTarget(id string) bool {
 	return b.isItem(id) || b.pressedSlot(id)
 }
 
-// pressedSlot is whether id is one of the canvas's image slots that take a tap (Slot.Press, look2).
+// pressedSlot is whether id is one of the canvas's image or video slots that take a tap (Slot.Press).
 func (b *Block) pressedSlot(id string) bool {
 	for i := range b.Slots {
 		if b.Slots[i].Press && b.Slots[i].ID == id {

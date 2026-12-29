@@ -31,6 +31,9 @@ var (
 	// gpuSteady is how long the GPU has to draw for its next failure to be waited out from
 	// gpuRetryFirst again.
 	gpuSteady = 10 * time.Minute
+	// gpuRenewGap is how far apart two helpers taken for a hung GPU job must be (renewGPU): one that hangs
+	// sooner after goes to the cores, as any other failure does.
+	gpuRenewGap = 10 * time.Second
 )
 
 // gpuState is the GPU path's: the display (kept while the cores draw, for the retry), whether it is
@@ -41,6 +44,7 @@ type gpuState struct {
 	retryAt time.Time     // when to try it again, while the cores draw; zero: never
 	wait    time.Duration // the wait after the last failure
 	ahead   bool          // the last frame was presented ahead, and may not be on the panel yet
+	renewed time.Time     // when a new helper last took over from one whose job hung (renewGPU)
 }
 
 // useGPU moves the canvas into the helper's shared memory, and has the helper drive the panel when it
@@ -192,7 +196,7 @@ func (d *Device) presentGPU() bool {
 		return false
 	}
 	src := d.gpuSource()
-	err := lit.present(true, func(measure bool) (int, error) {
+	err := d.presentRenewing(true, func(measure bool) (int, error) {
 		// Any call on the display waits for a frame given ahead before it, and fails if that frame
 		// did: once this one is presented, only a frame given ahead now is left for settleGPU.
 		d.gpuPath.ahead = false
@@ -213,6 +217,36 @@ func (d *Device) presentGPU() bool {
 		d.leaveGPU(err)
 		return false
 	}
+	return true
+}
+
+// presentRenewing is lit.present, the frame given once more to a new helper when the running one's GPU
+// job hung. Seen on the 2nd gen Show 5 (Mali-T720, Linux 6.18) as a video begins: the job faults, the
+// kernel resets the GPU, and the next flip is refused. The cores cannot show a decoder's frame, so a
+// single such fault would take the video off the hardware decoder, and out of an add-on's page, for good.
+func (d *Device) presentRenewing(measure bool, show func(measure bool) (int, error)) error {
+	err := lit.present(measure, show)
+	if err == nil || !gpu.Hung(err) || !d.renewGPU(err) {
+		return err
+	}
+	return lit.present(measure, show)
+}
+
+// renewGPU puts a new helper in place of the one whose job hung (err), and says whether it draws. The
+// panel shows the console's framebuffer for the moment between them.
+func (d *Device) renewGPU(err error) bool {
+	g := &d.gpuPath
+	if d.closing || !g.renewed.IsZero() && time.Since(g.renewed) < gpuRenewGap {
+		return false
+	}
+	g.renewed, g.ahead = time.Now(), false
+	useLift(nil)
+	if rerr := g.disp.Renew(err); rerr != nil {
+		slog.Warn("screen: no new GPU helper after a job hung", "err", rerr)
+		return false
+	}
+	useLift(g.disp)
+	slog.Warn("screen: a GPU job hung; a new helper draws", "err", err, "took", time.Since(g.renewed).Round(time.Millisecond))
 	return true
 }
 
@@ -241,7 +275,7 @@ func (d *Device) presentFrameGPU(frame []byte, over image.Rectangle) bool {
 	if pixFmt(d.shift) == "bgra" {
 		layout = gpu.FrameBGRA
 	}
-	if err := lit.present(false, func(bool) (int, error) {
+	if err := d.presentRenewing(false, func(bool) (int, error) {
 		d.gpuPath.ahead = false // this frame waits for one given ahead, as presentGPU's do
 		return -1, d.gpu.PresentFrame(frame, d.panelW, d.panelH, layout, over)
 	}); err != nil {
@@ -258,7 +292,7 @@ func (d *Device) presentMM21GPU(frame []byte, f gpu.MM21, over image.Rectangle) 
 	if d.gpu == nil {
 		return ErrNoGPU
 	}
-	err := lit.present(false, func(bool) (int, error) {
+	err := d.presentRenewing(false, func(bool) (int, error) {
 		d.gpuPath.ahead = false
 		return -1, d.gpu.PresentMM21(frame, f, over)
 	})
